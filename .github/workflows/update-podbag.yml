@@ -1,0 +1,67 @@
+name: Update Podbag
+
+# Look for a new Podbag release. Put it on the podbag-update branch, install it on macOS
+# and Linux, then move main to it. When a test fails, main keeps the earlier version and
+# the next run tries again.
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-podbag
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Look for a new release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.update.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Update the formula and the cask
+        id: update
+        run: |
+          scripts/update-podbag.sh
+          if git diff --quiet; then exit 0; fi
+          version=$(sed -n 's/^  version "\(.*\)"$/\1/p' Casks/podbag-desktop.rb)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update Podbag to $version" Formula/podbag.rb Casks/podbag-desktop.rb
+          git push --force origin HEAD:refs/heads/podbag-update
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Test
+    needs: prepare
+    if: needs.prepare.outputs.commit != ''
+    uses: ./.github/workflows/podbag.yml
+    with:
+      ref: ${{ needs.prepare.outputs.commit }}
+
+  publish:
+    name: Publish
+    needs: [prepare, test]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      COMMIT: ${{ needs.prepare.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          fetch-depth: 2
+      # Without --force, this stops when main has moved since the test.
+      - run: |
+          git push origin "$COMMIT:refs/heads/main"
+          git push origin --delete podbag-update

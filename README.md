@@ -9,6 +9,7 @@
 
 - Update the CLI with `brew upgrade podbag`. Do not use `podbag upgrade`: it replaces the file that Homebrew manages.
 - Podbag Desktop updates itself. It is not notarized by Apple, so [allow it once](https://github.com/SteelCrab/podbag#open-it-the-first-time-on-macos) after the install.
+- A [workflow](.github/workflows/update-podbag.yml) looks for a new Podbag release every 6 hours. It publishes the release here after the install tests pass.
 - On Linux, run `podbag check` to see which prerequisites are missing.
 
 ## Icebox
