@@ -1,0 +1,64 @@
+name: Podbag Homebrew install
+
+on:
+  pull_request:
+    paths:
+      - 'Formula/podbag.rb'
+      - 'Casks/podbag-desktop.rb'
+      - '.github/workflows/podbag.yml'
+
+permissions:
+  contents: read
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: '1'
+  HOMEBREW_NO_ANALYTICS: '1'
+
+jobs:
+  cli:
+    name: CLI on ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS arm64, runner: macos-15 }
+          - { name: Linux x86_64, runner: ubuntu-24.04 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install and test the formula
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          fi
+          brew tap steelcrab/tap "$GITHUB_WORKSPACE"
+          test "$(git -C "$(brew --repository steelcrab/tap)" rev-parse HEAD)" = "$GITHUB_SHA"
+          brew install steelcrab/tap/podbag
+          brew test steelcrab/tap/podbag
+          if [ "$RUNNER_OS" = macOS ]; then
+            codesign --verify --strict "$(brew --prefix podbag)/bin/podbag"
+          fi
+          podbag --version
+
+  desktop:
+    name: Desktop on macOS arm64
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install and remove the cask
+        shell: bash
+        run: |
+          brew tap steelcrab/tap "$GITHUB_WORKSPACE"
+          test "$(git -C "$(brew --repository steelcrab/tap)" rev-parse HEAD)" = "$GITHUB_SHA"
+          brew install --cask steelcrab/tap/podbag-desktop
+          codesign --verify --deep --strict /Applications/podbag.app
+          /Applications/podbag.app/Contents/MacOS/podbag --version
+          brew uninstall --cask podbag-desktop
+          test ! -e /Applications/podbag.app
