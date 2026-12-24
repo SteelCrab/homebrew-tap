@@ -6,6 +6,13 @@ on:
       - 'Formula/podbag.rb'
       - 'Casks/podbag-desktop.rb'
       - '.github/workflows/podbag.yml'
+  # update-podbag.yml tests a new release with this before it publishes it.
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to test
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -28,6 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - name: Install and test the formula
         shell: bash
@@ -36,7 +44,7 @@ jobs:
             eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           fi
           brew tap steelcrab/tap "$GITHUB_WORKSPACE"
-          test "$(git -C "$(brew --repository steelcrab/tap)" rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C "$(brew --repository steelcrab/tap)" rev-parse HEAD)" = "$(git rev-parse HEAD)"
           brew install steelcrab/tap/podbag
           brew test steelcrab/tap/podbag
           if [ "$RUNNER_OS" = macOS ]; then
@@ -51,12 +59,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - name: Install and remove the cask
         shell: bash
         run: |
           brew tap steelcrab/tap "$GITHUB_WORKSPACE"
-          test "$(git -C "$(brew --repository steelcrab/tap)" rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C "$(brew --repository steelcrab/tap)" rev-parse HEAD)" = "$(git rev-parse HEAD)"
           brew install --cask steelcrab/tap/podbag-desktop
           codesign --verify --deep --strict /Applications/podbag.app
           /Applications/podbag.app/Contents/MacOS/podbag --version
